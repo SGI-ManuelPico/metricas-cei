@@ -32,6 +32,53 @@ params = {
     "tipo_odc": filtros["tipo_odc"],
 }
 
+
+def _selected_point_value(chart_event, key: str):
+    selection = getattr(chart_event, "selection", None)
+    points = getattr(selection, "points", None) if selection is not None else None
+    if points is None and isinstance(chart_event, dict):
+        points = chart_event.get("selection", {}).get("points", [])
+    if not points:
+        return None
+    point = points[0]
+    if isinstance(point, dict):
+        return point.get(key)
+    return getattr(point, key, None)
+
+
+@st.dialog("Órdenes de compra del proveedor", width="large")
+def render_provider_orders_dialog(provider: dict, filters: dict):
+    st.markdown(f"**{provider['nombre']}**")
+    st.caption(f"NIT: {provider['nit']}")
+
+    orders = safe_api_call(
+        api_client.get_odc_ordenes_proveedor,
+        provider["nit"],
+        **filters,
+        limit=100,
+    )
+    if not orders:
+        st.info("No se encontraron órdenes para este proveedor con los filtros actuales.")
+        return
+
+    total = sum(order["monto"] for order in orders)
+    st.caption(f"{len(orders)} órdenes encontradas · Monto acumulado: {format_money(total)}")
+    detail_table(
+        orders,
+        {
+            "id": "ID",
+            "clase": "Clase",
+            "fecha_creacion": "Fecha creación",
+            "estado": "Estado",
+            "tipo": "Tipo",
+            "subcentro": "Subcentro",
+            "monto": "Monto",
+            "observaciones": "Observaciones",
+        },
+        money_cols={"monto"},
+    )
+
+
 # ── Conteo y monto mensual (doble eje) ────────────────────────────────
 st.subheader("Evolución Mensual")
 
@@ -129,6 +176,7 @@ if top_prov:
     fig_prov = go.Figure(go.Bar(
         y=[p["nombre"] for p in top_prov],
         x=[p["monto_total"] for p in top_prov],
+        customdata=[p["nit"] for p in top_prov],
         orientation="h",
         text=[f"{format_money(p['monto_total'])}  ({p['num_ordenes']} ODC)" for p in top_prov],
         textposition="outside",
@@ -137,8 +185,27 @@ if top_prov:
             colorscale=[[0, "#c3fae8"], [1, "#099268"]],
         ),
     ))
-    fig_prov.update_layout(yaxis=dict(autorange="reversed"), xaxis_title="", yaxis_title="")
-    st.plotly_chart(styled_chart(fig_prov, 450), use_container_width=True)
+    fig_prov.update_layout(
+        yaxis=dict(autorange="reversed"),
+        xaxis_title="",
+        yaxis_title="",
+        clickmode="event+select",
+    )
+    st.caption("Haz click sobre una barra para ver las órdenes de compra de ese proveedor.")
+    provider_event = st.plotly_chart(
+        styled_chart(fig_prov, 450),
+        width="stretch",
+        key="top_proveedores_chart",
+        on_select="rerun",
+        selection_mode="points",
+    )
+    selected_nit = _selected_point_value(provider_event, "customdata")
+    if isinstance(selected_nit, list):
+        selected_nit = selected_nit[0] if selected_nit else None
+    if selected_nit:
+        selected_provider = next((p for p in top_prov if str(p["nit"]) == str(selected_nit)), None)
+        if selected_provider:
+            render_provider_orders_dialog(selected_provider, params)
 elif top_prov is not None:
     st.info("Sin datos de proveedores")
 

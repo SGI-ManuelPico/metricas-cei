@@ -121,6 +121,10 @@ def get_odc_top_proveedores(**kwargs) -> list:
     return _get("/api/ordenes-compra/top_proveedores", kwargs)
 
 
+def get_odc_ordenes_proveedor(nit: str, **kwargs) -> list:
+    return _get(f"/api/ordenes-compra/proveedores/{nit}/ordenes", kwargs)
+
+
 def get_odc_por_estado(**kwargs) -> list:
     return _get("/api/ordenes-compra/por_estado", kwargs)
 

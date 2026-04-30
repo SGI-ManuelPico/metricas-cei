@@ -5,6 +5,7 @@ from ..odc_helpers import (
     query_odc_distribucion_montos,
     query_odc_lead_time,
     query_odc_mensual,
+    query_odc_ordenes_proveedor,
     query_odc_por_estado,
     query_odc_por_forma_pago,
     query_odc_por_linea,
@@ -74,6 +75,34 @@ async def get_top_proveedores(
     tipo_odc: str | None = Query(None),
 ):
     return query_odc_top_proveedores(tipo_odc, lineas, fecha_inicio, fecha_fin, estados, subcentro, rango_min, rango_max, top_n)
+
+
+@router.get("/proveedores/{nit}/ordenes")
+@cached()
+async def get_ordenes_proveedor(
+    nit: str,
+    fecha_inicio: str | None = Query(None),
+    fecha_fin: str | None = Query(None),
+    lineas: list[str] | None = Query(None),
+    estados: list[int] | None = Query(None),
+    subcentro: str | None = Query(None),
+    rango_min: float | None = Query(None),
+    rango_max: float | None = Query(None),
+    tipo_odc: str | None = Query(None),
+    limit: int = Query(100),
+):
+    return query_odc_ordenes_proveedor(
+        nit,
+        tipo_odc,
+        lineas,
+        fecha_inicio,
+        fecha_fin,
+        estados,
+        subcentro,
+        rango_min,
+        rango_max,
+        limit,
+    )
 
 
 @router.get("/por_estado")

@@ -158,6 +158,59 @@ def query_odc_top_proveedores(
     return ranked[:top_n]
 
 
+def query_odc_ordenes_proveedor(
+    nit: str,
+    tipo_odc: str | None,
+    lineas=None, fecha_inicio=None, fecha_fin=None,
+    estados=None, subcentro=None, rango_min=None, rango_max=None,
+    limit: int = 100,
+) -> list[dict]:
+    from .models import ESTADO_ORDENCOMPRA
+
+    result = []
+    for cfg in _get_active_tables(tipo_odc):
+        nit_col = cfg["nit_col"]
+        tipo_map = cfg["tipo_map"]
+        alias = "o"
+        frags = _build_odc_frags(cfg, lineas, fecha_inicio, fecha_fin, estados, subcentro, rango_min, rango_max, prefix=alias)
+        frags.append((f"{alias}.{nit_col} = %s", [nit]))
+        where, params = build_where(frags)
+        rows = fetch_all(
+            f"SELECT {alias}.id, {alias}.{nit_col} as nit, "
+            f"COALESCE(p.razonSocial, {alias}.{nit_col}) as proveedor, "
+            f"{alias}.fechaCreacion, {alias}.fechaAprobacion, {alias}.tipoOrden, "
+            f"{alias}.formaPago, {alias}.subtotalSinIva, {alias}.idEstado, "
+            f"{alias}.codigoSubcentroCostos, {alias}.observaciones "
+            f"FROM {cfg['table']} {alias} "
+            f"LEFT JOIN proveedor p ON {alias}.{nit_col} = p.nit "
+            f"{where}",
+            tuple(params),
+        )
+        for r in rows:
+            try:
+                tipo_name = tipo_map.get(int(r["tipoOrden"]), str(r["tipoOrden"])) if r["tipoOrden"] else "Sin tipo"
+            except (ValueError, TypeError):
+                tipo_name = str(r["tipoOrden"]) if r["tipoOrden"] else "Sin tipo"
+            estado_name = ESTADO_ORDENCOMPRA.get(r["idEstado"], str(r["idEstado"])) if r["idEstado"] else "Sin estado"
+            result.append({
+                "id": r["id"],
+                "clase": "Producto" if cfg["table"] == "ordencompra" else "Servicio",
+                "nit": str(r["nit"]),
+                "proveedor": r["proveedor"],
+                "fecha_creacion": r["fechaCreacion"].isoformat() if r["fechaCreacion"] else None,
+                "fecha_aprobacion": r["fechaAprobacion"].isoformat() if r["fechaAprobacion"] else None,
+                "tipo": tipo_name,
+                "forma_pago": r["formaPago"] or "Sin especificar",
+                "estado": estado_name,
+                "subcentro": r["codigoSubcentroCostos"],
+                "monto": float(r["subtotalSinIva"] or 0),
+                "observaciones": r["observaciones"] or "",
+            })
+
+    result.sort(key=lambda x: x["fecha_creacion"] or "", reverse=True)
+    return result[:limit]
+
+
 def query_odc_por_estado(
     tipo_odc: str | None,
     lineas=None, fecha_inicio=None, fecha_fin=None,
